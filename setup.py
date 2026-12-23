@@ -3,24 +3,11 @@ from __future__ import print_function
 
 import os
 import sys
-import imp
+import importlib.util
 import subprocess
-
-## Python 2.6 subprocess.check_output compatibility. Thanks Greg Hewgill!
-if 'check_output' not in dir(subprocess):
-    def check_output(cmd_args, *args, **kwargs):
-        proc = subprocess.Popen(
-            cmd_args, *args,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kwargs)
-        out, err = proc.communicate()
-        if proc.returncode != 0:
-            raise subprocess.CalledProcessError(args)
-        return out
-    subprocess.check_output = check_output
+import shutil
 
 from setuptools import setup, find_packages
-from setuptools.command.test import test as TestCommand
-from distutils import spawn
 
 try:
     import colorama
@@ -51,8 +38,10 @@ PYTEST_FLAGS = ['--doctest-modules']
 # instead, effectively side-stepping the dependency problem. Please make sure
 # metadata has no dependencies, otherwise they will need to be added to
 # the setup_requires keyword.
-metadata = imp.load_source(
+metadata_spec = importlib.util.spec_from_file_location(
     'metadata', os.path.join(CODE_DIRECTORY, 'metadata.py'))
+metadata = importlib.util.module_from_spec(metadata_spec)
+metadata_spec.loader.exec_module(metadata)
 
 
 ## Miscellaneous helper functions
@@ -85,7 +74,7 @@ def is_git_project():
 
 
 def has_git():
-    return bool(spawn.find_executable("git"))
+    return shutil.which("git") is not None
 
 
 def get_git_project_files():
@@ -116,7 +105,8 @@ def git_ls_files(*cmd_args):
     """
     cmd = ['git', 'ls-files']
     cmd.extend(cmd_args)
-    return set(subprocess.check_output(cmd).splitlines())
+    output = subprocess.check_output(cmd, universal_newlines=True)
+    return set(output.splitlines())
 
 
 def print_success_message(message):
@@ -163,13 +153,11 @@ def _lint():
     # Flake8 doesn't have an easy way to run checks using a Python function, so
     # just fork off another process to do it.
 
-    # Python 3 compat:
-    # - The result of subprocess call outputs are byte strings, meaning we need
-    #   to pass a byte string to endswith.
     project_python_files = [filename for filename in get_project_files()
-                            if filename.endswith(b'.py')]
+                            if filename.endswith('.py')]
     retcode = subprocess.call(
-        ['flake8', '--max-complexity=10'] + project_python_files)
+        [sys.executable, '-m', 'flake8', '--max-complexity=10']
+        + project_python_files)
     if retcode == 0:
         print_success_message('No style errors')
     return retcode
@@ -195,32 +183,6 @@ def _test_all():
     return _lint() + _test()
 
 
-# The following code is to allow tests to be run with `python setup.py test'.
-# The main reason to make this possible is to allow tests to be run as part of
-# Setuptools' automatic run of 2to3 on the source code. The recommended way to
-# run tests is still `paver test_all'.
-# See <http://pythonhosted.org/setuptools/python3.html>
-# Code based on <http://pytest.org/latest/goodpractises.html#integration-with-setuptools-test-commands>  # NOPEP8
-class TestAllCommand(TestCommand):
-    def finalize_options(self):
-        TestCommand.finalize_options(self)
-        # These are fake, and just set to appease distutils and setuptools.
-        self.test_suite = True
-        self.test_args = []
-
-    def run_tests(self):
-        raise SystemExit(_test_all())
-
-
-# define install_requires for specific Python versions
-python_version_specific_requires = []
-
-# as of Python >= 2.7 and >= 3.2, the argparse module is maintained within
-# the Python standard library, otherwise we install it as a separate package
-if sys.version_info < (2, 7) or (3, 0) <= sys.version_info < (3, 3):
-    python_version_specific_requires.append('argparse')
-
-
 # See here for more options:
 # <http://pythonhosted.org/setuptools/setuptools.html>
 setup_dict = dict(
@@ -242,12 +204,12 @@ setup_dict = dict(
         'License :: OSI Approved :: MIT License',
         'Natural Language :: English',
         'Operating System :: OS Independent',
-        'Programming Language :: Python :: 2.6',
-        'Programming Language :: Python :: 2.7',
         'Programming Language :: Python :: 3.6',
         'Programming Language :: Python :: 3.7',
         'Programming Language :: Python :: 3.8',
         'Programming Language :: Python :: 3.9',
+        'Programming Language :: Python :: 3.14',
+        'Programming Language :: Python :: 3.15',
         'Programming Language :: Python :: Implementation :: PyPy',
         'Programming Language :: SQL',
         'Topic :: Database',
@@ -255,16 +217,10 @@ setup_dict = dict(
         'Topic :: Software Development :: Libraries :: Python Modules',
     ],
     packages=find_packages(exclude=(TESTS_DIRECTORY,)),
+    python_requires='>=3.6',
     install_requires=[
         'sqlalchemy>=1.0.0',
-    ] + python_version_specific_requires,
-    # Allow tests to be run with `python setup.py test'.
-    tests_require=[
-        'pytest==2.5.1',
-        'mock==1.0.1',
-        'flake8==2.1.0',
     ],
-    cmdclass={'test': TestAllCommand},
     zip_safe=False,  # don't use eggs
 )
 

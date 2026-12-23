@@ -8,7 +8,7 @@ Status
 
 Current version is 0.3.2; releases are infrequent as the code here is small and based on stable pieces of the SQLAlchemy API, so there has been minimal maintenance required so far to keep compatibility with new SQLAlchemy or python versions.
 
-CI tests Python 3.14 and 3.15 with the latest pinned SQLAlchemy as of December 2026.
+CI tests Python 3.14 and 3.15 with the latest pinned SQLAlchemy as of December 2026. The current 0.3.2 release supports Python 2, but the repository is now Python 3-only and the next release will drop Python 2 support.
 
 Usage
 -----

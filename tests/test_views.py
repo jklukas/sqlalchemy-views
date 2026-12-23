@@ -99,9 +99,12 @@ def test_view_with_compiled_select():
     expected_result = """
     CREATE VIEW myview AS SELECT DISTINCT ON (t1.col2) t1.col1, t1.col2 FROM t1
     """
-    selectable = (
-        sa.sql.select(t1).distinct(t1.c.col2).compile(dialect=postgresql.dialect())
-    )
+    selectable = sa.sql.select(t1)
+    if sqla_version >= Version('2.1.0'):
+        selectable = selectable.ext(postgresql.distinct_on(t1.c.col2))
+    else:
+        selectable = selectable.distinct(t1.c.col2)
+    selectable = selectable.compile(dialect=postgresql.dialect())
     view = Table("myview", sa.MetaData())
     create_view = CreateView(view, selectable)
     assert clean(expected_result) == clean(compile_query(create_view))
